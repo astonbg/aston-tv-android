@@ -34,14 +34,14 @@ jobs:
       - name: DMG
         run: |
           mkdir dmg && cp -R "dist/Aston TV.app" dmg/ && ln -s /Applications dmg/Applications
-          hdiutil create -volname "Aston TV" -srcfolder dmg -ov -format UDZO dist/AstonTV-Mac-15.0.0.dmg
+          hdiutil create -volname "Aston TV" -srcfolder dmg -ov -format UDZO dist/AstonTV-Mac-15.0.1.dmg
           ls -la dist
       - name: Release
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view desktop-15.0.0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create desktop-15.0.0 -R "$GITHUB_REPOSITORY" -t "Aston TV 15.0.0 — iMac и Windows 11" -n "Aston TV 15.0.0 за iMac (.dmg) и Windows 11 (инсталатор). Приложението се зарежда от сървъра и се обновява само." || true
-          gh release upload desktop-15.0.0 -R "$GITHUB_REPOSITORY" "dist/AstonTV-Mac-15.0.0.dmg" --clobber
+          gh release view desktop-15.0.1 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create desktop-15.0.1 -R "$GITHUB_REPOSITORY" -t "Aston TV 15.0.1 — iMac и Windows 11" -n "Aston TV 15.0.1 за iMac (.dmg) и Windows 11 (инсталатор). Приложението се зарежда от сървъра и се обновява само." || true
+          gh release upload desktop-15.0.1 -R "$GITHUB_REPOSITORY" "dist/AstonTV-Mac-15.0.1.dmg" --clobber
   windows:
     runs-on: windows-latest
     steps:
@@ -72,5 +72,5 @@ jobs:
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view desktop-15.0.0 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create desktop-15.0.0 -R "$GITHUB_REPOSITORY" -t "Aston TV 15.0.0 — iMac и Windows 11" -n "Aston TV 15.0.0 за iMac (.dmg) и Windows 11 (инсталатор). Приложението се зарежда от сървъра и се обновява само." || true
-          gh release upload desktop-15.0.0 -R "$GITHUB_REPOSITORY" "dist/AstonTV-Windows-Setup-15.0.0.exe" --clobber
+          gh release view desktop-15.0.1 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create desktop-15.0.1 -R "$GITHUB_REPOSITORY" -t "Aston TV 15.0.1 — iMac и Windows 11" -n "Aston TV 15.0.1 за iMac (.dmg) и Windows 11 (инсталатор). Приложението се зарежда от сървъра и се обновява само." || true
+          gh release upload desktop-15.0.1 -R "$GITHUB_REPOSITORY" "dist/AstonTV-Windows-Setup-15.0.1.exe" --clobber

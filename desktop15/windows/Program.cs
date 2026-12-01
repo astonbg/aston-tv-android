@@ -1,6 +1,9 @@
 // Aston TV 15 за Windows 11 — WebView2 обвивка; приложението идва от сървъра и се обновява само
 using System;
 using System.Drawing;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -14,6 +17,7 @@ namespace AstonTV {
   sealed class MainForm : Form {
     const string PublicUrl = "https://tv.astonserver.eu/tv6/";
     const string LanUrl = "http://10.10.10.179:8416/tv6/";
+    const int Code = 1501;
     readonly WebView2 web = new WebView2();
     bool triedLan, full;
     FormWindowState prevState; FormBorderStyle prevBorder;
@@ -36,7 +40,7 @@ namespace AstonTV {
       }
       await web.EnsureCoreWebView2Async(env);
       var c = web.CoreWebView2;
-      c.Settings.UserAgent = c.Settings.UserAgent + " AstonDesktop/15.0.0";
+      c.Settings.UserAgent = c.Settings.UserAgent + " AstonDesktop/15.0.1";
       c.Settings.AreDefaultContextMenusEnabled = false;
       c.Settings.IsStatusBarEnabled = false;
       c.Settings.AreDevToolsEnabled = false;
@@ -53,6 +57,34 @@ namespace AstonTV {
         c.NavigateToString("<html><body style='background:#0B0E15;color:#fff;font:16px Segoe UI;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center'><div><h2>Няма връзка със сървъра Aston TV</h2><p>Нов опит след 10 секунди…</p></div><script>setTimeout(function(){location.href='" + PublicUrl + "'},10000)</script></body></html>");
       };
       c.Navigate(PublicUrl);
+      _ = Task.Run(async () => { await Task.Delay(20000); await CheckUpdate(); });
+    }
+    // 15.0.1: проверка за нова версия на приложението (Studio/сървърът: /apk/version.json → "win")
+    async Task CheckUpdate() {
+      try {
+        using var h = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        string js = null;
+        foreach (var u in new[] { "https://tv.astonserver.eu/apk/version.json", "http://10.10.10.179:8416/apk/version.json" }) {
+          try { js = await h.GetStringAsync(u + "?" + DateTime.Now.Ticks); break; } catch { }
+        }
+        if (js == null) return;
+        var w = JsonDocument.Parse(js).RootElement.GetProperty("win");
+        int code = w.GetProperty("code").GetInt32();
+        if (code <= Code) return;
+        string name = w.GetProperty("name").GetString(), url = w.GetProperty("url").GetString();
+        string sha = w.TryGetProperty("sha256", out var sh) ? sh.GetString() : null, notes = w.TryGetProperty("notes", out var nt) ? nt.GetString() : "";
+        var ask = (DialogResult)Invoke(new Func<DialogResult>(() => MessageBox.Show(this, "Има нова версия на Aston TV: " + name + (string.IsNullOrEmpty(notes) ? "" : "\n\n" + notes) + "\n\nДа се инсталира ли сега? Приложението ще се затвори и отвори само.", "Aston TV — обновяване", MessageBoxButtons.YesNo, MessageBoxIcon.Information)));
+        if (ask != DialogResult.Yes) return;
+        if (!url.StartsWith("http")) url = new Uri(new Uri("https://tv.astonserver.eu/"), url).ToString();
+        var file = Path.Combine(Path.GetTempPath(), "AstonTV-Setup-" + name + ".exe");
+        var data = await new HttpClient { Timeout = TimeSpan.FromMinutes(10) }.GetByteArrayAsync(url);
+        if (!string.IsNullOrEmpty(sha) && !Convert.ToHexString(SHA256.HashData(data)).Equals(sha, StringComparison.OrdinalIgnoreCase)) {
+          Invoke(new Action(() => MessageBox.Show(this, "Свалената версия не съвпада с контролната сума — обновяването е спряно.", "Aston TV", MessageBoxButtons.OK, MessageBoxIcon.Warning))); return;
+        }
+        await File.WriteAllBytesAsync(file, data);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, "/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS") { UseShellExecute = true });
+        Invoke(new Action(() => Application.Exit()));
+      } catch (Exception e) { System.Diagnostics.Debug.WriteLine(e); }
     }
     static void Open(string url) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
     void SetFull(bool on) {
