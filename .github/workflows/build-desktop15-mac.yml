@@ -1,0 +1,44 @@
+name: Build Aston TV 15 for iMac (Intel runner)
+on:
+  push:
+    paths: ['.github/workflows/build-desktop15-mac.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Icon
+        run: |
+          base64 -D -i desktop15/icon512.png.b64 -o icon512.png
+          mkdir -p AstonTV.iconset
+          for s in 16 32 64 128 256 512; do sips -z $s $s icon512.png --out AstonTV.iconset/icon_${s}x${s}.png >/dev/null; done
+          for s in 16 32 128 256; do d=$((s*2)); sips -z $d $d icon512.png --out AstonTV.iconset/icon_${s}x${s}@2x.png >/dev/null; done
+          cp icon512.png AstonTV.iconset/icon_512x512@2x.png
+          iconutil -c icns AstonTV.iconset -o AstonTV.icns
+      - name: Build universal app
+        run: |
+          set -e
+          APP="dist/Aston TV.app"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          swiftc -O -target arm64-apple-macos12.0 desktop15/mac/main.swift -o /tmp/a_arm
+          swiftc -O -target x86_64-apple-macos12.0 desktop15/mac/main.swift -o /tmp/a_x86
+          lipo -create /tmp/a_arm /tmp/a_x86 -output "$APP/Contents/MacOS/AstonTV"
+          cp desktop15/mac/Info.plist "$APP/Contents/Info.plist"
+          cp AstonTV.icns "$APP/Contents/Resources/AstonTV.icns"
+          printf 'APPL????' > "$APP/Contents/PkgInfo"
+          codesign --force --deep -s - "$APP"
+          codesign -dv "$APP" 2>&1 | head -3
+          lipo -info "$APP/Contents/MacOS/AstonTV"
+      - name: DMG
+        run: |
+          mkdir dmg && cp -R "dist/Aston TV.app" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname "Aston TV" -srcfolder dmg -ov -format UDZO dist/AstonTV-Mac-15.0.1.dmg
+          ls -la dist
+      - name: Release
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view desktop-15.0.1 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create desktop-15.0.1 -R "$GITHUB_REPOSITORY" -t "Aston TV 15.0.1 — iMac и Windows 11" -n "Aston TV 15.0.1 за iMac (.dmg) и Windows 11 (инсталатор). Приложението се зарежда от сървъра и се обновява само." || true
+          gh release upload desktop-15.0.1 -R "$GITHUB_REPOSITORY" "dist/AstonTV-Mac-15.0.1.dmg" --clobber
