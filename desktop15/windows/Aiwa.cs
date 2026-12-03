@@ -38,7 +38,7 @@ namespace AstonTV {
     byte[] Get(int a, int n) { var b = new byte[n]; int r = usb_control_msg(h, 0xC0, 5, 0, a, b, n, 500); if (r < 0) throw new Exception("usb " + r); return b; }
     void Set(int a, params byte[] d) { int r = usb_control_msg(h, 0x40, 4, 0, a, d, d.Length, 500); if (r < 0) throw new Exception("usb " + r); }
 
-    static bool WinampOn() { try { return Process.GetProcessesByName("winamp").Length > 0; } catch { return false; } }
+    static bool WinampOn() { try { return Process.GetProcessesByName("winamp").Length > 0 || Process.GetProcessesByName("wacup").Length > 0; } catch { return false; } }   // Winamp или WACUP
 
     bool Open() {
       if (h != IntPtr.Zero) return true;
@@ -72,7 +72,7 @@ namespace AstonTV {
     void Loop() {
       while (!dead) {
         try {
-          if (WinampOn()) { if (!waLogged) { waLogged = true; Log("Winamp е отворен — уредбата е негова, чакам"); } Close(); Thread.Sleep(3000); continue; }
+          if (WinampOn()) { if (!waLogged) { waLogged = true; Log("Winamp/WACUP е отворен — уредбата е негова, чакам"); } Close(); Thread.Sleep(3000); continue; }
           waLogged = false;
           if (!Open()) { Thread.Sleep(5000); continue; }
           var box = Get(BOX, 15);

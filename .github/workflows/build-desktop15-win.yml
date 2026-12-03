@@ -1,4 +1,4 @@
-name: Build Aston TV 15.0.4 for Windows
+name: Build Aston TV 15.0.5 for Windows
 on:
   push:
     paths: ['desktop15/windows/**', '.github/workflows/build-desktop15-win.yml']
@@ -36,5 +36,5 @@ jobs:
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view desktop-15.0.4 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create desktop-15.0.4 -R "$GITHUB_REPOSITORY" -t "Aston TV 15.0.4 — iMac и Windows 11" -n "Aston TV 15.0.4 за iMac (.dmg) и Windows 11 (инсталатор). Приложението се зарежда от сървъра и се обновява само." || true
-          gh release upload desktop-15.0.4 -R "$GITHUB_REPOSITORY" "dist/AstonTV-Windows-Setup-15.0.4.exe" --clobber
+          gh release view desktop-15.0.5 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create desktop-15.0.5 -R "$GITHUB_REPOSITORY" -t "Aston TV 15.0.5 — iMac и Windows 11" -n "Aston TV 15.0.5 за iMac (.dmg) и Windows 11 (инсталатор). Приложението се зарежда от сървъра и се обновява само." || true
+          gh release upload desktop-15.0.5 -R "$GITHUB_REPOSITORY" "dist/AstonTV-Windows-Setup-15.0.5.exe" --clobber
