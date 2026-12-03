@@ -27,6 +27,12 @@ namespace AstonTV {
     Dictionary<string, object> last; DateTime lastState = DateTime.MinValue, lastCh = DateTime.MinValue;
 
     public Aiwa(Func<string, string> eval) { this.eval = eval; }
+    // дневник: %TEMP%\aston-aiwa-log.txt (първите 300 реда след старт)
+    static int nlog; static readonly string logf = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aston-aiwa-log.txt");
+    static void Log(string t) {
+      if (nlog++ > 300) return;
+      try { if (nlog == 1) System.IO.File.WriteAllText(logf, ""); System.IO.File.AppendAllText(logf, DateTime.Now.ToString("HH:mm:ss.fff ") + t + "\r\n"); } catch { }
+    }
     public void Start() { th = new Thread(Loop) { IsBackground = true, Name = "Aiwa" }; th.Start(); }
 
     byte[] Get(int a, int n) { var b = new byte[n]; int r = usb_control_msg(h, 0xC0, 5, 0, a, b, n, 500); if (r < 0) throw new Exception("usb " + r); return b; }
@@ -37,7 +43,7 @@ namespace AstonTV {
     bool Open() {
       if (h != IntPtr.Zero) return true;
       try { usb_init(); usb_find_busses(); usb_find_devices(); }
-      catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException) { dead = true; return false; }   // няма libusb-win32 — Aiwa не се ползва
+      catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException) { Log("няма libusb-win32: " + e.Message); dead = true; return false; }   // няма libusb-win32 — Aiwa не се ползва
       for (var b = usb_get_busses(); b != IntPtr.Zero; b = Marshal.ReadIntPtr(b))
         for (var d = Marshal.ReadIntPtr(b, 2 * IntPtr.Size + 512); d != IntPtr.Zero; d = Marshal.ReadIntPtr(d)) {
           int o = 3 * IntPtr.Size + 512;                     // usb_device.descriptor
@@ -50,6 +56,7 @@ namespace AstonTV {
             Set(MODE, (byte)(Get(MODE, 1)[0] | 1));
           } catch { Close(); return false; }
           q.Clear(); sent = DateTime.MinValue; last = null;
+          Log("Aiwa свързана, PC режим включен");
           return true;
         }
       return false;
@@ -59,7 +66,7 @@ namespace AstonTV {
     void Loop() {
       while (!dead) {
         try {
-          if (WinampOn()) { Close(); Thread.Sleep(3000); continue; }
+          if (WinampOn()) { if (h != IntPtr.Zero) Log("Winamp е отворен — пускам уредбата"); Close(); Thread.Sleep(3000); continue; }
           if (!Open()) { Thread.Sleep(5000); continue; }
           var box = Get(BOX, 15);
           int L = box[1];
@@ -70,7 +77,7 @@ namespace AstonTV {
           if (DateTime.Now - lastState > TimeSpan.FromMilliseconds(700)) { lastState = DateTime.Now; Diff(); }
           Pump();
           Thread.Sleep(40);
-        } catch (Exception e) { Debug.WriteLine("Aiwa: " + e.Message); Close(); Thread.Sleep(3000); }
+        } catch (Exception e) { Log("грешка: " + e.Message); Close(); Thread.Sleep(3000); }
       }
     }
 
@@ -80,11 +87,15 @@ namespace AstonTV {
         return;
       }
       int k = d[0] | d[1] << 8;
-      if (k == 0) { if (q.Count == 0) { var s = State(); if (s != null) { Full(s); last = s; } } return; }   // „има ли PC?“
+      if (k == 0) {   // „има ли PC?“ — отговаряме винаги (и без пуснат канал), иначе уредбата не праща бутоните
+        if (q.Count == 0) { var s = State() ?? Idle(); Full(s); last = s; Log("уредбата пита за PC — пратено състояние: " + s["ch"] + " / " + s["title"]); }
+        return;
+      }
+      Log("бутон 0x" + k.ToString("X2") + " L=" + L);
       string a = k switch { 0x10 => "play", 0x11 => "pause", 0x12 => "stop", 0x15 => "next", 0x16 => "prev", 0x13 => "chup", 0x14 => "chdn", _ => null };
       if ((a == "chup" || a == "chdn") && DateTime.Now - lastCh < TimeSpan.FromMilliseconds(600)) return;   // ⏩/⏪ се повтарят докато се държат
       if (a == "chup" || a == "chdn") lastCh = DateTime.Now;
-      if (a != null) eval("window.astonBridge&&astonBridge.key('" + a + "')");
+      if (a != null) { var r = eval("window.astonBridge?(astonBridge.key('" + a + "'),'ok'):'no-bridge'"); Log("  → " + a + " : " + r); }
       else if (k == 0x1A && L >= 4) eval("window.astonBridge&&astonBridge.key('num'," + (d[2] | d[3] << 8) + ")");   // номер от дистанционното = номер на канал
     }
 
@@ -104,6 +115,7 @@ namespace AstonTV {
         return r;
       } catch { return null; }
     }
+    static Dictionary<string, object> Idle() => new() { ["num"] = 0, ["count"] = 0, ["ch"] = "ASTON TV", ["title"] = "", ["pos"] = 0, ["dur"] = 0, ["paused"] = true };
     static byte Flags(Dictionary<string, object> s) => (byte)((bool)s["paused"] ? 2 : 1);
     static byte[] W(int v) => new[] { (byte)(v & 0xFF), (byte)(v >> 8 & 0xFF) };
     static readonly string Cyr = "абвгдежзийклмнопрстуфхцчшщъьюяАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЬЮЯ";
@@ -131,7 +143,7 @@ namespace AstonTV {
     }
     void Diff() {
       if (last == null) return;
-      var s = State(); if (s == null) return;
+      var s = State() ?? Idle();
       if (Flags(s) != Flags(last)) Add(0x0013, new[] { Flags(s) });
       if ((int)s["num"] != (int)last["num"] || (string)s["title"] != (string)last["title"] || (string)s["ch"] != (string)last["ch"]) Track(s);
       else if (q.Count == 0 && (int)s["pos"] != (int)last["pos"]) Time(s);

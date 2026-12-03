@@ -17,7 +17,7 @@ namespace AstonTV {
   sealed class MainForm : Form {
     const string PublicUrl = "https://tv.astonserver.eu/tv6/";
     const string LanUrl = "http://10.10.10.179:8416/tv6/";
-    const int Code = 1502;
+    const int Code = 1503;
     readonly WebView2 web = new WebView2();
     bool triedLan, full;
     FormWindowState prevState; FormBorderStyle prevBorder;
@@ -40,7 +40,7 @@ namespace AstonTV {
       }
       await web.EnsureCoreWebView2Async(env);
       var c = web.CoreWebView2;
-      c.Settings.UserAgent = c.Settings.UserAgent + " AstonDesktop/15.0.2";
+      c.Settings.UserAgent = c.Settings.UserAgent + " AstonDesktop/15.0.3";
       c.Settings.AreDefaultContextMenusEnabled = false;
       c.Settings.IsStatusBarEnabled = false;
       c.Settings.AreDevToolsEnabled = false;
