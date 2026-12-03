@@ -21,7 +21,7 @@ namespace AstonTV {
 
     const int BOX = 0xA5F0, BELL = 0xA5EF, MODE = 0xA5EE, OUTBOX = 0xA600;
     readonly Func<string, string> eval;      // изпълнява JS в приложението (UI нишка), връща JSON
-    IntPtr h = IntPtr.Zero; bool dead; Thread th;
+    IntPtr h = IntPtr.Zero; bool dead, notFoundLogged, waLogged; Thread th;
     // опашка към уредбата: (код, данни); етикет 1..127; потвърждение = съобщение L=1 с етикета
     readonly List<(int code, byte[] data)> q = new(); int tag, cur; DateTime sent = DateTime.MinValue; int tries;
     Dictionary<string, object> last; DateTime lastState = DateTime.MinValue, lastCh = DateTime.MinValue;
@@ -33,7 +33,7 @@ namespace AstonTV {
       if (nlog++ > 300) return;
       try { if (nlog == 1) System.IO.File.WriteAllText(logf, ""); System.IO.File.AppendAllText(logf, DateTime.Now.ToString("HH:mm:ss.fff ") + t + "\r\n"); } catch { }
     }
-    public void Start() { th = new Thread(Loop) { IsBackground = true, Name = "Aiwa" }; th.Start(); }
+    public void Start() { Log("старт " + (Environment.Is64BitProcess ? "x64" : "x86")); th = new Thread(Loop) { IsBackground = true, Name = "Aiwa" }; th.Start(); }
 
     byte[] Get(int a, int n) { var b = new byte[n]; int r = usb_control_msg(h, 0xC0, 5, 0, a, b, n, 500); if (r < 0) throw new Exception("usb " + r); return b; }
     void Set(int a, params byte[] d) { int r = usb_control_msg(h, 0x40, 4, 0, a, d, d.Length, 500); if (r < 0) throw new Exception("usb " + r); }
@@ -44,10 +44,15 @@ namespace AstonTV {
       if (h != IntPtr.Zero) return true;
       try { usb_init(); usb_find_busses(); usb_find_devices(); }
       catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException) { Log("няма libusb-win32: " + e.Message); dead = true; return false; }   // няма libusb-win32 — Aiwa не се ползва
-      for (var b = usb_get_busses(); b != IntPtr.Zero; b = Marshal.ReadIntPtr(b))
+      var seen = new StringBuilder(); int nb = 0;
+      for (var b = usb_get_busses(); b != IntPtr.Zero; b = Marshal.ReadIntPtr(b), nb++)
         for (var d = Marshal.ReadIntPtr(b, 2 * IntPtr.Size + 512); d != IntPtr.Zero; d = Marshal.ReadIntPtr(d)) {
           int o = 3 * IntPtr.Size + 512;                     // usb_device.descriptor
-          if (Marshal.ReadByte(d, o) != 18 || Marshal.ReadByte(d, o + 1) != 1) continue;
+          if (Marshal.ReadByte(d, o) != 18 || Marshal.ReadByte(d, o + 1) != 1) {    // друга подредба — търсим дескриптора
+            o = -1; for (int x = 2 * IntPtr.Size + 256; x < 2 * IntPtr.Size + 1100; x++) if (Marshal.ReadByte(d, x) == 18 && Marshal.ReadByte(d, x + 1) == 1 && Marshal.ReadByte(d, x + 3) <= 3) { o = x; break; }
+            if (o < 0) continue;
+          }
+          seen.Append(((ushort)Marshal.ReadInt16(d, o + 8)).ToString("X4") + ":" + ((ushort)Marshal.ReadInt16(d, o + 10)).ToString("X4") + " ");
           if ((ushort)Marshal.ReadInt16(d, o + 8) != 0x054C || (ushort)Marshal.ReadInt16(d, o + 10) != 0x014A) continue;
           h = usb_open(d);
           if (h == IntPtr.Zero) return false;
@@ -59,6 +64,7 @@ namespace AstonTV {
           Log("Aiwa свързана, PC режим включен");
           return true;
         }
+      if (!notFoundLogged) { notFoundLogged = true; Log("Aiwa не е намерена. Шини: " + nb + ", устройства през libusb: " + (seen.Length > 0 ? seen.ToString() : "няма")); }
       return false;
     }
     void Close() { if (h != IntPtr.Zero) { try { usb_close(h); } catch { } h = IntPtr.Zero; } }
@@ -66,7 +72,8 @@ namespace AstonTV {
     void Loop() {
       while (!dead) {
         try {
-          if (WinampOn()) { if (h != IntPtr.Zero) Log("Winamp е отворен — пускам уредбата"); Close(); Thread.Sleep(3000); continue; }
+          if (WinampOn()) { if (!waLogged) { waLogged = true; Log("Winamp е отворен — уредбата е негова, чакам"); } Close(); Thread.Sleep(3000); continue; }
+          waLogged = false;
           if (!Open()) { Thread.Sleep(5000); continue; }
           var box = Get(BOX, 15);
           int L = box[1];

@@ -1,5 +1,5 @@
 ; Aston TV 15 — инсталатор за Windows 11
-#define V "15.0.3"
+#define V "15.0.4"
 [Setup]
 AppId={{6E7D2C3A-5B1F-4C8E-9A0D-A5704E715015}
 AppName=Aston TV
