@@ -1,0 +1,40 @@
+name: Build Aston TV 15.0.2 for Windows
+on:
+  push:
+    paths: ['desktop15/windows/**', '.github/workflows/build-desktop15-win.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '8.0.x' }
+      - name: Icon
+        shell: bash
+        run: |
+          pip install pillow >/dev/null
+          python -c "import base64;open('icon512.png','wb').write(base64.b64decode(open('desktop15/icon512.png.b64').read()))"
+          python -c "from PIL import Image;Image.open('icon512.png').convert('RGBA').save('desktop15/windows/AstonTV.ico',sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+      - name: Publish
+        working-directory: desktop15/windows
+        run: dotnet publish AstonTV.csproj -c Release -o publish
+      - name: Installer
+        shell: pwsh
+        working-directory: desktop15/windows
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress | Out-Null }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          $lang = Join-Path (Split-Path $iscc) "Languages\Bulgarian.isl"
+          if (-not (Test-Path $lang)) { (Get-Content setup.iss) -replace 'compiler:Languages\\Bulgarian.isl','compiler:Default.isl' | Set-Content setup.iss -Encoding UTF8 }
+          & $iscc setup.iss
+          Get-ChildItem ..\..\dist
+      - name: Release
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view desktop-15.0.2 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create desktop-15.0.2 -R "$GITHUB_REPOSITORY" -t "Aston TV 15.0.2 — iMac и Windows 11" -n "Aston TV 15.0.2 за iMac (.dmg) и Windows 11 (инсталатор). Приложението се зарежда от сървъра и се обновява само." || true
+          gh release upload desktop-15.0.2 -R "$GITHUB_REPOSITORY" "dist/AstonTV-Windows-Setup-15.0.2.exe" --clobber

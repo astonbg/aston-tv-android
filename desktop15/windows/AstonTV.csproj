@@ -7,7 +7,7 @@
     <AssemblyName>AstonTV</AssemblyName>
     <RootNamespace>AstonTV</RootNamespace>
     <ApplicationIcon>AstonTV.ico</ApplicationIcon>
-    <Version>15.0.1</Version>
+    <Version>15.0.2</Version>
     <Product>Aston TV</Product>
     <Company>Aston TV</Company>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>

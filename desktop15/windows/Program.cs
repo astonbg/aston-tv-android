@@ -17,7 +17,7 @@ namespace AstonTV {
   sealed class MainForm : Form {
     const string PublicUrl = "https://tv.astonserver.eu/tv6/";
     const string LanUrl = "http://10.10.10.179:8416/tv6/";
-    const int Code = 1501;
+    const int Code = 1502;
     readonly WebView2 web = new WebView2();
     bool triedLan, full;
     FormWindowState prevState; FormBorderStyle prevBorder;
@@ -40,7 +40,7 @@ namespace AstonTV {
       }
       await web.EnsureCoreWebView2Async(env);
       var c = web.CoreWebView2;
-      c.Settings.UserAgent = c.Settings.UserAgent + " AstonDesktop/15.0.1";
+      c.Settings.UserAgent = c.Settings.UserAgent + " AstonDesktop/15.0.2";
       c.Settings.AreDefaultContextMenusEnabled = false;
       c.Settings.IsStatusBarEnabled = false;
       c.Settings.AreDevToolsEnabled = false;
@@ -57,6 +57,14 @@ namespace AstonTV {
         c.NavigateToString("<html><body style='background:#0B0E15;color:#fff;font:16px Segoe UI;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center'><div><h2>Няма връзка със сървъра Aston TV</h2><p>Нов опит след 10 секунди…</p></div><script>setTimeout(function(){location.href='" + PublicUrl + "'},10000)</script></body></html>");
       };
       c.Navigate(PublicUrl);
+      // 15.0.2: Aiwa уредба (ако има libusb-win32 и е свързана)
+      new Aiwa(js => {
+        try {
+          if (IsDisposed) return null;
+          var t = (Task<string>)Invoke(new Func<Task<string>>(() => web.CoreWebView2 != null ? web.CoreWebView2.ExecuteScriptAsync(js) : Task.FromResult<string>(null)));
+          return t.Wait(1500) ? t.Result : null;   // чакаме във фоновата нишка; UI нишката е свободна
+        } catch { return null; }
+      }).Start();
       _ = Task.Run(async () => { await Task.Delay(20000); await CheckUpdate(); });
     }
     // 15.0.1: проверка за нова версия на приложението (Studio/сървърът: /apk/version.json → "win")
