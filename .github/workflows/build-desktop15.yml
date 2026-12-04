@@ -1,7 +1,5 @@
 name: Build Aston TV 15 desktop (iMac + Windows)
 on:
-  push:
-    paths: ['desktop15/mac/**', '.github/workflows/build-desktop15.yml']
   workflow_dispatch:
 permissions:
   contents: write

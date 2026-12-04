@@ -1,4 +1,4 @@
-name: Build Aston TV 15.0.5 for Windows
+name: Build Aston TV 15.0.6 for Windows
 on:
   push:
     paths: ['desktop15/windows/**', '.github/workflows/build-desktop15-win.yml']
@@ -18,6 +18,17 @@ jobs:
           pip install pillow >/dev/null
           python -c "import base64;open('icon512.png','wb').write(base64.b64decode(open('desktop15/icon512.png.b64').read()))"
           python -c "from PIL import Image;Image.open('icon512.png').convert('RGBA').save('desktop15/windows/AstonTV.ico',sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+      - name: Update signature self-test
+        shell: pwsh
+        run: |
+          $k = [System.Security.Cryptography.ECDsa]::Create()
+          $n = 0; $k.ImportSubjectPublicKeyInfo([Convert]::FromBase64String('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9UPmvaoH7IlI3Anm4vUKI5mAXifUI+Xhv+BZLbkVF6sATucg3VdPDvu6xd/Cq9VWGK15QyU5aFuly7VzpVL53Q=='), [ref]$n)
+          $m = [Text.Encoding]::UTF8.GetBytes('AstonTV-update|win|1|test|https://github.com/x|abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789')
+          $s = [Convert]::FromBase64String('MEUCIHUZDA0xLaF+SGNDTVoF4TuznmL0vaAjrfkW/m5JnhBzAiEAyHbGpnYNrdn7tWLzRHQnZz2Y25r6LIHR+fpjN31P2h0=')
+          $ok = $k.VerifyData($m, $s, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.DSASignatureFormat]::Rfc3279DerSequence)
+          $m[0] = 0; $bad = $k.VerifyData($m, $s, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.DSASignatureFormat]::Rfc3279DerSequence)
+          "valid=$ok tampered=$bad"; if (-not $ok -or $bad) { exit 1 }
+          if (-not (Select-String -Path desktop15/windows/Program.cs -SimpleMatch 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9UPmvaoH7IlI3Anm4vUKI5mAXifUI+Xhv+BZLbkVF6sATucg3VdPDvu6xd/Cq9VWGK15QyU5aFuly7VzpVL53Q==' -Quiet)) { exit 1 }
       - name: Publish
         working-directory: desktop15/windows
         run: dotnet publish AstonTV.csproj -c Release -o publish
@@ -36,5 +47,5 @@ jobs:
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release view desktop-15.0.5 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create desktop-15.0.5 -R "$GITHUB_REPOSITORY" -t "Aston TV 15.0.5 — iMac и Windows 11" -n "Aston TV 15.0.5 за iMac (.dmg) и Windows 11 (инсталатор). Приложението се зарежда от сървъра и се обновява само." || true
-          gh release upload desktop-15.0.5 -R "$GITHUB_REPOSITORY" "dist/AstonTV-Windows-Setup-15.0.5.exe" --clobber
+          gh release view desktop-15.0.6 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create desktop-15.0.6 -R "$GITHUB_REPOSITORY" -t "Aston TV 15.0.6 — iMac и Windows 11" -n "Aston TV 15.0.6 за iMac (.dmg) и Windows 11 (инсталатор). Приложението се зарежда от сървъра и се обновява само." || true
+          gh release upload desktop-15.0.6 -R "$GITHUB_REPOSITORY" "dist/AstonTV-Windows-Setup-15.0.6.exe" --clobber

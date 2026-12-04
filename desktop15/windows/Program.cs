@@ -3,6 +3,7 @@ using System;
 using System.Drawing;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.IO;
 using System.Threading.Tasks;
@@ -17,7 +18,7 @@ namespace AstonTV {
   sealed class MainForm : Form {
     const string PublicUrl = "https://tv.astonserver.eu/tv6/";
     const string LanUrl = "http://10.10.10.179:8416/tv6/";
-    const int Code = 1505;
+    const int Code = 1506;
     readonly WebView2 web = new WebView2();
     bool triedLan, full;
     FormWindowState prevState; FormBorderStyle prevBorder;
@@ -40,7 +41,7 @@ namespace AstonTV {
       }
       await web.EnsureCoreWebView2Async(env);
       var c = web.CoreWebView2;
-      c.Settings.UserAgent = c.Settings.UserAgent + " AstonDesktop/15.0.5";
+      c.Settings.UserAgent = c.Settings.UserAgent + " AstonDesktop/15.0.6";
       c.Settings.AreDefaultContextMenusEnabled = false;
       c.Settings.IsStatusBarEnabled = false;
       c.Settings.AreDevToolsEnabled = false;
@@ -67,28 +68,43 @@ namespace AstonTV {
       }).Start();
       _ = Task.Run(async () => { await Task.Delay(20000); await CheckUpdate(); });
     }
-    // 15.0.1: проверка за нова версия на приложението (Studio/сървърът: /apk/version.json → "win")
+    // 15.0.6: сигурно обновяване — само HTTPS, задължителен SHA-256 и подписан (ECDSA P-256) запис във version.json
+    const string UpdKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE9UPmvaoH7IlI3Anm4vUKI5mAXifUI+Xhv+BZLbkVF6sATucg3VdPDvu6xd/Cq9VWGK15QyU5aFuly7VzpVL53Q==";
+    static readonly string[] UpdHosts = { "github.com", "tv.astonserver.eu" };
+    internal static bool VerifyUpdate(string plat, int code, string name, string url, string sha, string sig) {
+      try {
+        using var k = ECDsa.Create();
+        k.ImportSubjectPublicKeyInfo(Convert.FromBase64String(UpdKey), out _);
+        var msg = Encoding.UTF8.GetBytes("AstonTV-update|" + plat + "|" + code + "|" + name + "|" + url + "|" + sha.ToLowerInvariant());
+        return k.VerifyData(msg, Convert.FromBase64String(sig), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+      } catch { return false; }
+    }
     async Task CheckUpdate() {
       try {
         using var h = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        string js = null;
-        foreach (var u in new[] { "https://tv.astonserver.eu/apk/version.json", "http://10.10.10.179:8416/apk/version.json" }) {
-          try { js = await h.GetStringAsync(u + "?" + DateTime.Now.Ticks); break; } catch { }
-        }
-        if (js == null) return;
+        string js = await h.GetStringAsync("https://tv.astonserver.eu/apk/version.json?" + DateTime.Now.Ticks);
         var w = JsonDocument.Parse(js).RootElement.GetProperty("win");
         int code = w.GetProperty("code").GetInt32();
         if (code <= Code) return;
         string name = w.GetProperty("name").GetString(), url = w.GetProperty("url").GetString();
-        string sha = w.TryGetProperty("sha256", out var sh) ? sh.GetString() : null, notes = w.TryGetProperty("notes", out var nt) ? nt.GetString() : "";
+        string sha = w.TryGetProperty("sha256", out var sh) ? sh.GetString() : null, sig = w.TryGetProperty("sig", out var sg) ? sg.GetString() : null;
+        string notes = w.TryGetProperty("notes", out var nt) ? nt.GetString() : "";
+        // без валиден подпис, SHA-256 и HTTPS адрес от доверен сървър — нищо не се предлага
+        if (string.IsNullOrEmpty(sha) || sha.Length != 64 || string.IsNullOrEmpty(sig)) return;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var du) || du.Scheme != Uri.UriSchemeHttps || Array.IndexOf(UpdHosts, du.Host) < 0) return;
+        if (!VerifyUpdate("win", code, name, url, sha, sig)) return;
         var ask = (DialogResult)Invoke(new Func<DialogResult>(() => MessageBox.Show(this, "Има нова версия на Aston TV: " + name + (string.IsNullOrEmpty(notes) ? "" : "\n\n" + notes) + "\n\nДа се инсталира ли сега? Приложението ще се затвори и отвори само.", "Aston TV — обновяване", MessageBoxButtons.YesNo, MessageBoxIcon.Information)));
         if (ask != DialogResult.Yes) return;
-        if (!url.StartsWith("http")) url = new Uri(new Uri("https://tv.astonserver.eu/"), url).ToString();
-        var file = Path.Combine(Path.GetTempPath(), "AstonTV-Setup-" + name + ".exe");
-        var data = await new HttpClient { Timeout = TimeSpan.FromMinutes(10) }.GetByteArrayAsync(url);
-        if (!string.IsNullOrEmpty(sha) && !Convert.ToHexString(SHA256.HashData(data)).Equals(sha, StringComparison.OrdinalIgnoreCase)) {
+        using var dl = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        var resp = await dl.GetAsync(du);
+        if (resp.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps) return;
+        var data = await resp.EnsureSuccessStatusCode().Content.ReadAsByteArrayAsync();
+        if (!Convert.ToHexString(SHA256.HashData(data)).Equals(sha, StringComparison.OrdinalIgnoreCase)) {
           Invoke(new Action(() => MessageBox.Show(this, "Свалената версия не съвпада с контролната сума — обновяването е спряно.", "Aston TV", MessageBoxButtons.OK, MessageBoxIcon.Warning))); return;
         }
+        var dir = Path.Combine(Path.GetTempPath(), "AstonTV-update-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, "AstonTV-Setup.exe");
         await File.WriteAllBytesAsync(file, data);
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file, "/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS") { UseShellExecute = true });
         Invoke(new Action(() => Application.Exit()));
