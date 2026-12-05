@@ -45,9 +45,10 @@ final class AppState: ObservableObject {
     }
     func scanned(_ text: String) {
         showScanner = false
-        let safe = text.replacingOccurrences(of: "\\", with: "").replacingOccurrences(of: "'", with: "")
+        // 15.0.1: текстът от QR се подава като JSON низ — без възможност да „излезе“ от кавичките
+        guard let d = try? JSONSerialization.data(withJSONObject: [text]), let arr = String(data: d, encoding: .utf8) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            self?.webView?.evaluateJavaScript("window.__scanned&&window.__scanned('\(safe)')", completionHandler: nil)
+            self?.webView?.evaluateJavaScript("window.__scanned&&window.__scanned(\(arr)[0])", completionHandler: nil)
         }
     }
 }

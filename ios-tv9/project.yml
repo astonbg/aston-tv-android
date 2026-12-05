@@ -34,6 +34,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: eu.astonserver.astontv.mobile
         PRODUCT_NAME: AstonTV
-        MARKETING_VERSION: 10.0.0
-        CURRENT_PROJECT_VERSION: 1000
+        MARKETING_VERSION: 15.0.1
+        CURRENT_PROJECT_VERSION: 1501
         GENERATE_INFOPLIST_FILE: YES

@@ -38,6 +38,9 @@ struct AstonWebView: UIViewRepresentable {
 
         // команди от уеб приложението: скенер за QR и Aston Studio
         func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
+            // 15.0.1: командите се приемат само от главната страница на tv.astonserver.eu по HTTPS
+            let o = message.frameInfo.securityOrigin
+            guard message.frameInfo.isMainFrame, o.protocol == "https", o.host == "tv.astonserver.eu", o.port == 0 || o.port == 443 else { return }
             guard let body = message.body as? [String: Any], let cmd = body["cmd"] as? String else { return }
             DispatchQueue.main.async {
                 if cmd == "scan" { AppState.shared.showScanner = true }
@@ -53,7 +56,7 @@ struct AstonWebView: UIViewRepresentable {
             if u.scheme == "astontv" { AppState.shared.open(u); return decisionHandler(.cancel) }
             if u.scheme == "https" && u.host == "tv.astonserver.eu" { return decisionHandler(.allow) }
             if u.scheme == "https" && u.host == "studio.astonserver.eu" { DispatchQueue.main.async { AppState.shared.showStudio = true }; return decisionHandler(.cancel) }
-            if navigationAction.targetFrame?.isMainFrame == false { return decisionHandler(.allow) }
+            if navigationAction.targetFrame?.isMainFrame == false { return decisionHandler(.cancel) } // 15.0.1: без чужди подрамки
             if u.scheme == "http" || u.scheme == "https" { UIApplication.shared.open(u) }
             decisionHandler(.cancel)
         }
@@ -61,8 +64,15 @@ struct AstonWebView: UIViewRepresentable {
             if let u = navigationAction.request.url, u.host == "studio.astonserver.eu" { AppState.shared.showStudio = true }
             return nil
         }
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { showOffline(webView) }
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {}
+        // 15.0.1: прекъсната навигация (нова заявка преди старата да свърши) не е „няма връзка“
+        static func ignorable(_ error: Error) -> Bool {
+            let e = error as NSError
+            return (e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled) || (e.domain == "WebKitErrorDomain" && e.code == 102)
+        }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { if !Coordinator.ignorable(error) { showOffline(webView) } }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            if !Coordinator.ignorable(error) && webView.url?.host != "tv.astonserver.eu" { showOffline(webView) }
+        }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { AppState.shared.pageReady = false; webView.reload() }
         func showOffline(_ webView: WKWebView) {
             failed = true
