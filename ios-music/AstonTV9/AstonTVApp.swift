@@ -30,7 +30,7 @@ final class AppState: ObservableObject {
     @Published var showStudio = false
 
     func open(_ url: URL) {
-        guard url.scheme == "astontv", let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+        guard url.scheme == "astontv" || url.scheme == "astonmusic", let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let rid = c.queryItems?.first(where: { $0.name == "rid" })?.value,
               rid.range(of: "^[A-Za-z0-9_-]{6,40}$", options: .regularExpression) != nil else { return }
         if pageReady, let w = webView { w.evaluateJavaScript("window.__pair&&window.__pair('\(rid)')", completionHandler: nil) }

@@ -53,7 +53,7 @@ struct AstonWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let u = navigationAction.request.url else { return decisionHandler(.cancel) }
             if u.scheme == "about" || u.scheme == "blob" || u.scheme == "data" { return decisionHandler(.allow) }
-            if u.scheme == "astontv" { AppState.shared.open(u); return decisionHandler(.cancel) }
+            if u.scheme == "astontv" || u.scheme == "astonmusic" { AppState.shared.open(u); return decisionHandler(.cancel) }
             if u.scheme == "https" && u.host == "tv.astonserver.eu" { return decisionHandler(.allow) }
             if u.scheme == "https" && u.host == "studio.astonserver.eu" { DispatchQueue.main.async { AppState.shared.showStudio = true }; return decisionHandler(.cancel) }
             if navigationAction.targetFrame?.isMainFrame == false { return decisionHandler(.cancel) } // 15.0.1: без чужди подрамки
